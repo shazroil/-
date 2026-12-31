@@ -1756,7 +1756,7 @@ jobs:
           cat > 'app/src/main/res/drawable/row_card.xml' <<'XEOF'
           <?xml version="1.0" encoding="utf-8"?>
           <shape xmlns:android="http://schemas.android.com/apk/res/android">
-              <solid android:color="#14FFFFFF" />
+              <solid android:color="#E61E1F25" />
               <corners android:radius="12dp" />
           <stroke android:width="1dp" android:color="#59F0A0BE" />
           </shape>
@@ -1773,7 +1773,7 @@ jobs:
           cat > 'app/src/main/res/drawable/row_current.xml' <<'XEOF'
           <?xml version="1.0" encoding="utf-8"?>
           <shape xmlns:android="http://schemas.android.com/apk/res/android">
-              <solid android:color="#26FFFFFF" />
+              <solid android:color="#EB3A2832" />
               <corners android:radius="12dp" />
           <stroke android:width="1dp" android:color="#59F0A0BE" />
           </shape>
@@ -3080,7 +3080,7 @@ jobs:
                   val mon = day.minusDays(day.dayOfWeek.value - 1L)
                   row(into, listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб").mapIndexed { i, n ->
                       val x = mon.plusDays(i.toLong())
-                      box(n + "\n" + x.dayOfMonth, x == day).apply { setOnClickListener { viewDay = x; render() } }
+                      box(n + "\n" + x.dayOfMonth, x == day).apply { if (x == day) { background = android.graphics.drawable.GradientDrawable().apply { setColor(0xFFF0A0BE.toInt()); cornerRadius = dp(16).toFloat() }; setTextColor(0xFF231419.toInt()) }; setOnClickListener { viewDay = x; render() } }
                   })
               }
 
@@ -3126,7 +3126,9 @@ jobs:
                   // приветствие по времени суток; при первом запуске — знакомство
                   val nm = name()
                   findViewById<TextView>(R.id.greet).text =
-                      greeting(now.hour) + (if (nm.isNotEmpty()) ", $nm" else "")
+                      android.text.SpannableString(greeting(now.hour) + (if (nm.isNotEmpty()) ",\n$nm" else "")).apply {
+                          if (nm.isNotEmpty()) setSpan(android.text.style.RelativeSizeSpan(.65f), 0, length - nm.length, 0)
+                      }
                   if (nm.isEmpty()) findViewById<View>(R.id.welcome).visibility = View.VISIBLE
 
                   // дата и погода
@@ -7035,18 +7037,26 @@ jobs:
               private val watch = ViewTreeObserver.OnGlobalLayoutListener { font(rootView) }
               init { val o = c.getSharedPreferences("theme", Context.MODE_PRIVATE)
                   video.surfaceTextureListener = this
+                  setBackgroundColor(0xFF16171B.toInt())
                   if (o.getBoolean("video", true)) addView(video)
                   if (o.getBoolean("sakura", true)) addView(Sakura(c)) }
               private fun font(v: View) {
                   if (v is ViewGroup) for (i in 0 until v.childCount) font(v.getChildAt(i))
                   if (v !is TextView) return
                   val sp = v.textSize / resources.displayMetrics.scaledDensity
-                  val f = if (v.id == R.id.greet) fonts[2] else if (sp >= 16) fonts[1] else fonts[0]
+                  val f = if (v.id == R.id.greet) fonts[1] else if (sp >= 16) fonts[1] else fonts[0]
                   if (v.typeface != f) v.typeface = f
               }
               override fun onAttachedToWindow() { super.onAttachedToWindow(); viewTreeObserver.addOnGlobalLayoutListener(watch) }
               override fun onDetachedFromWindow() { viewTreeObserver.removeOnGlobalLayoutListener(watch); super.onDetachedFromWindow() }
-              override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { video.layoutParams = LayoutParams(w, w * 480 / 540) }
+              override fun onMeasure(ws: Int, hs: Int) {
+                  super.onMeasure(ws, hs)
+                  video.measure(MeasureSpec.makeMeasureSpec(measuredWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(measuredWidth * 480 / 540, MeasureSpec.EXACTLY))
+              }
+              override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+                  super.onLayout(changed, l, t, r, b)
+                  video.layout(0, 0, r - l, (r - l) * 480 / 540)
+              }
               override fun onSurfaceTextureAvailable(t: SurfaceTexture, w: Int, h: Int) {
                   player = MediaPlayer.create(context, R.raw.theme_video)?.apply { setSurface(Surface(t)); isLooping = true; start() }
               }
@@ -7092,9 +7102,8 @@ jobs:
                   val T = t * 6.2832f
                   cv.scale(s, s)
                   p.alpha = 255
-                  p.shader = LinearGradient(0f, 300f, 0f, 476f, 0x0016171B, 0xFF16171B.toInt(), Shader.TileMode.CLAMP)
-                  cv.drawRect(0f, 0f, 540f, 480f, p)
-                  p.shader = null; p.color = 0x4D0E0F12; cv.drawRect(0f, 0f, 540f, 300f, p); p.alpha = 255
+                  p.shader = LinearGradient(0f, 0f, 0f, 478f, intArrayOf(0x4D0E0F12, 0x4D16171B, 0xFF16171B.toInt()), floatArrayOf(0f, .6f, 1f), Shader.TileMode.CLAMP)
+                  cv.drawRect(0f, 0f, 540f, 482f, p)
                   p.shader = RadialGradient(350f, h, 380f, 0x66CD5F91, 0x00CD5F91, Shader.TileMode.CLAMP)
                   cv.drawRect(0f, h-380, 540f, h, p)
                   p.shader = null
@@ -7103,7 +7112,7 @@ jobs:
                       cv.save(); cv.rotate(3.5f * sin(2*T + n*1.7f), r[0], r[1])
                       p.color = 0xB05C444A.toInt(); p.strokeCap = Paint.Cap.ROUND
                       for ((k, b) in lines) if (k == n) { p.strokeWidth = b.w; cv.drawLine(b.x, b.y, b.ax, b.ay, p) }
-                      p.color = Color.WHITE; p.alpha = 150
+                      p.color = Color.WHITE; p.alpha = 120
                       for ((k, f) in flowers) if (k == n) {
                           cv.save(); cv.rotate(f.rot + 5*sin(6*T + f.x), f.x, f.y)
                           cv.drawBitmap(flower, null, RectF(f.x-f.r, f.y-f.r, f.x+f.r, f.y+f.r), p); cv.restore()
