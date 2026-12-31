@@ -97,6 +97,7 @@ jobs:
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
               <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
               <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
               <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
               <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -2586,6 +2587,7 @@ jobs:
                   super.onResume()
                   Notifier.reschedule(this)
                   render()
+                  syncWeather()
               }
 
               // ----- уведомление за 10 минут до пары -----
@@ -2677,6 +2679,7 @@ jobs:
 
               private fun pickCity(p: Weather.Place) {
                   Weather.savePlace(this, p)
+                  getSharedPreferences("theme", MODE_PRIVATE).edit().putBoolean("geo", false).apply()
                   render()
                   Thread {
                       Weather.refresh(this)
@@ -3093,6 +3096,52 @@ jobs:
                   into.addView(box)
               }
 
+              private fun refreshWeather() {
+                  Thread {
+                      if (!Weather.isFresh(this)) Weather.refresh(this)
+                      runOnUiThread { Widgets.refreshAll(this); render() }
+                  }.start()
+              }
+
+              private fun syncWeather() {
+                  val o = getSharedPreferences("theme", MODE_PRIVATE)
+                  if (!o.getBoolean("geo", true)) return refreshWeather()
+                  val perm = android.Manifest.permission.ACCESS_COARSE_LOCATION
+                  if (checkSelfPermission(perm) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                      if (!o.getBoolean("asked", false)) {
+                          o.edit().putBoolean("asked", true).apply()
+                          requestPermissions(arrayOf(perm), 502)
+                      }
+                      return refreshWeather()
+                  }
+                  val lm = getSystemService(android.location.LocationManager::class.java)
+                  val last = lm.getProviders(true).mapNotNull { lm.getLastKnownLocation(it) }.maxByOrNull { it.time }
+                  if (last != null) usePlace(last) else refreshWeather()
+                  val net = android.location.LocationManager.NETWORK_PROVIDER
+                  if ((last == null || System.currentTimeMillis() - last.time > 3_600_000L) && lm.isProviderEnabled(net)) {
+                      lm.requestSingleUpdate(net, object : android.location.LocationListener {
+                          override fun onLocationChanged(l: android.location.Location) = usePlace(l)
+                          override fun onStatusChanged(p: String?, s: Int, b: Bundle?) {}
+                          override fun onProviderEnabled(p: String) {}
+                          override fun onProviderDisabled(p: String) {}
+                      }, mainLooper)
+                  }
+              }
+
+              private fun usePlace(l: android.location.Location) {
+                  Thread {
+                      val found = try {
+                          android.location.Geocoder(this, Locale("ru")).getFromLocation(l.latitude, l.longitude, 1)?.firstOrNull()?.locality
+                      } catch (e: Exception) { null }
+                      val n = found ?: "Моё место"
+                      val w = getSharedPreferences("weather", MODE_PRIVATE)
+                      val moved = w.getString("city", "") != n ||
+                          Math.abs(w.getFloat("lat", 0f) - l.latitude) > 0.05 || Math.abs(w.getFloat("lon", 0f) - l.longitude) > 0.05
+                      if (moved) Weather.savePlace(this, Weather.Place(n, n, l.latitude.toFloat(), l.longitude.toFloat()))
+                      runOnUiThread { refreshWeather() }
+                  }.start()
+              }
+
               private fun setupSettings() {
                   val old = findViewById<View>(R.id.btnTheme)
                   old.visibility = View.GONE
@@ -3113,6 +3162,7 @@ jobs:
                       findViewById<android.widget.EditText>(R.id.etName).setText(name())
                       findViewById<View>(R.id.welcome).visibility = View.VISIBLE
                   }
+                  toggle("geo", "🧭  Город по геолокации")
                   toggle("video", "🎬  Видео на фоне")
                   toggle("sakura", "🌸  Сакура и лепестки")
                   add("📤  Сохранить расписание в файл") { startActivity(Intent(this, ImportActivity::class.java)) }
